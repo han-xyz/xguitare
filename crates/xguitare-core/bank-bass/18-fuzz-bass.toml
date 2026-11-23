@@ -1,0 +1,46 @@
+name = "Fuzz Bass"
+
+[[module]]
+type = "compressor"
+[module.params]
+threshold = -24
+ratio = 4
+attack = 10
+release = 100
+makeup = 2
+
+[[module]]
+type = "fuzz"
+[module.params]
+sustain = 65
+tone = 40
+level = -4
+
+[[module]]
+type = "eq"
+[module.params]
+low_cut = 30
+low_freq = 100
+low_gain = 5
+mid1_freq = 400
+mid1_gain = -2
+high_cut = 5000
+
+[[module]]
+type = "amp"
+[module.params]
+model = 6
+gain = 30
+bass = 60
+middle = 45
+treble = 40
+presence = 40
+master = 55
+level = -12
+
+[[module]]
+type = "cabinet"
+ir = "bass-cab-8x10.wav"
+
+[module.params]
+level = -7.1

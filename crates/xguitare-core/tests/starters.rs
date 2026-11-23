@@ -326,7 +326,7 @@ fn bass_kind_decides_the_set_in_a_custom_bank_dir() {
     assert_eq!(
         ok(starters(&mut state)),
         json!({
-            "presets": ["16-amp-bass-valve.toml", "17-amp-bass-solid.toml"],
+            "presets": ["19-amp-bass-valve.toml", "20-amp-bass-solid.toml"],
             "irs": ["bass-cab-8x10.wav"]
         })
     );

@@ -122,6 +122,10 @@ const BASS_PRESETS: &[(&str, &str)] = &[
         "17-amp-bass-solid.toml",
         include_str!("../bank-bass/17-amp-bass-solid.toml"),
     ),
+    (
+        "18-fuzz-bass.toml",
+        include_str!("../bank-bass/18-fuzz-bass.toml"),
+    ),
 ];
 const STARTER_IRS: &[StarterIr] = &[
     (DEFAULT_IR, default_cabinet),

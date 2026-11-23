@@ -6,6 +6,7 @@ All notable changes to xguitare are listed here. The format follows [Keep a Chan
 
 ### Added
 
+- Bass starter Preset Fuzz Bass (compressor, `fuzz`, `eq`, `amp` on `bass-valve`, 8x10 cabinet), program 17; an existing bass Bank gets it with `xguitare starters`.
 - `amp` Module, a whole amplifier in one Module at 4x oversampling: `model` chooses one of eight Amp models (`tweed`, `american`, `chime`, `crunch`, `lead`, `modern`, `bass-valve`, `bass-solid`; the numbers never change), then `gain`, `bass`, `middle`, `treble`, `presence`, `master` and `level`. Five more synthesized cabinet IRs (`cab-4x10.wav`, `cab-2x12-open.wav`, `cab-2x12-alnico.wav`, `cab-4x12.wav`, bass `bass-cab-8x10.wav`) and eight starter Presets on them: Amp Tweed, Amp American, Amp Chime, Amp Crunch, Amp Lead and Amp Modern in the guitar Bank, Amp Bass Valve and Amp Bass Solid in the bass Bank.
 - `xguitare starters` and the Control API `bank_starters` add the starter Presets and Cabinet IRs of the configured `bank_kind` that an existing Bank lacks, numbered after its highest number; no file is replaced, a starter Preset you deleted comes back, and `bank_kind` decides the set also with a custom `bank_dir`.
 - GUI: a choice Parameter with more than three labels, such as `amp`'s `model`, is a row with a drop-down list above the knobs of an open unit, and in a closed one a chip with the current choice that opens the unit on click.

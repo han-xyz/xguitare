@@ -142,6 +142,7 @@ fn built_racks(dir: &std::path::Path) -> Vec<(String, Vec<&'static str>)> {
 }
 
 #[test]
+#[allow(clippy::too_many_lines, reason = "one row per starter Preset")]
 fn bass_bank_seeds_its_presets_and_irs() {
     let temp = temp_dir("bass");
     let dir = temp.0.join("bank-bass");
@@ -149,7 +150,7 @@ fn bass_bank_seeds_its_presets_and_irs() {
     assert_eq!(
         created,
         Created {
-            presets: 17,
+            presets: 18,
             ir: true
         }
     );
@@ -178,6 +179,7 @@ fn bass_bank_seeds_its_presets_and_irs() {
             "15-distortion.toml",
             "16-amp-bass-valve.toml",
             "17-amp-bass-solid.toml",
+            "18-fuzz-bass.toml",
             "bass-cab-8x10.wav",
             "bass-cab.wav"
         ]
@@ -203,7 +205,8 @@ fn bass_bank_seeds_its_presets_and_irs() {
             "Synth Sub",
             "Distortion",
             "Amp Bass Valve",
-            "Amp Bass Solid"
+            "Amp Bass Solid",
+            "Fuzz Bass"
         ]
     );
     let types: Vec<&[&str]> = racks[6..]
@@ -224,6 +227,7 @@ fn bass_bank_seeds_its_presets_and_irs() {
             &["compressor", "blend", "limiter", "cabinet"],
             &["amp", "cabinet"],
             &["amp", "cabinet"],
+            &["compressor", "fuzz", "eq", "amp", "cabinet"],
         ]
     );
     for (file, expected) in [
@@ -328,7 +332,7 @@ fn starter_banks_build_without_warnings() {
             built += 1;
         }
     }
-    assert_eq!(built, 38);
+    assert_eq!(built, 39);
 }
 
 const BASS_NOTES_HZ: [f32; 4] = [41.2, 55.0, 73.4, 98.0];
@@ -553,7 +557,7 @@ fn guitar_presets_match_loudness_below_true_peak_ceiling() {
 
 #[test]
 fn bass_presets_match_loudness_below_true_peak_ceiling() {
-    assert_matched_below_ceiling(BankKind::Bass, &BASS_NOTES_HZ, TARGET_BASS_LUFS, 17);
+    assert_matched_below_ceiling(BankKind::Bass, &BASS_NOTES_HZ, TARGET_BASS_LUFS, 18);
 }
 
 #[test]
@@ -561,7 +565,7 @@ fn starter_preset_values_lie_inside_param_specs() {
     let registry = ModuleRegistry::default();
     for (test, kind, presets) in [
         ("ranges-guitar", BankKind::Guitar, 21),
-        ("ranges-bass", BankKind::Bass, 17),
+        ("ranges-bass", BankKind::Bass, 18),
     ] {
         let temp = temp_dir(test);
         let dir = temp.0.join("bank");
@@ -638,6 +642,7 @@ fn starter_presets_play_amp_on_their_amp_model() {
                 ("Primus Fuzz", 6.0),
                 ("Primus Flange", 7.0),
                 ("Rock", 6.0),
+                ("Fuzz Bass", 6.0),
             ],
         ),
     ] {
