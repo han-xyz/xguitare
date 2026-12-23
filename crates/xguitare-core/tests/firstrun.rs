@@ -579,7 +579,6 @@ fn amp_loudness_lufs(input: &[f32], model: usize, gain: f32, master: f32) -> f32
     short_term_max_lufs(&[&left])
 }
 
-/// Every Amp model's loudness at each `gain` (rows) and `master` (columns) of `points`.
 fn amp_loudness_grids(points: &[f32]) -> Vec<Vec<Vec<f32>>> {
     let input = plucked(&GUITAR_NOTES_HZ, SAMPLE_RATE, 3.0, -18.0);
     let row = &|model: usize, gain: f32| -> Vec<f32> {
