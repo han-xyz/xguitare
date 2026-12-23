@@ -368,6 +368,58 @@ fn amp_gain_sweep_steps_no_more_on_a_steep_trim() {
 }
 
 #[test]
+fn amp_trim_follows_a_gain_or_master_move() {
+    let input = sine(0.3, FUNDAMENTAL, SAMPLE_RATE, SETTLE + WINDOW);
+    let number = model_number("bass-solid");
+    for (idx, start) in [
+        (GAIN, [(GAIN, 0.0), (MASTER, 0.0)]),
+        (MASTER, [(GAIN, 100.0), (MASTER, 0.0)]),
+    ] {
+        let start = [(MODEL, number), start[0], start[1]];
+        let mut rack = rack_with(Box::new(Amp::new()));
+        for &(idx, value) in &start {
+            rack.module_mut(0).set_param(idx, value);
+        }
+        rack.module_mut(0).reset();
+        run(&mut rack, &input);
+        rack.module_mut(0).set_param(idx, 100.0);
+        let moved = run(&mut rack, &input);
+        let mut end = start.to_vec();
+        end.push((idx, 100.0));
+        let set = amp_output(&end, &input);
+        let gap = db(rms(&moved[SETTLE..]) / rms(&set[SETTLE..]));
+        assert!(gap.abs() <= 0.1, "{}: {gap} dB", SPEC.params[idx].name);
+    }
+}
+
+#[test]
+fn amp_reset_applies_the_parameters_at_once() {
+    let input = sine(0.3, FUNDAMENTAL, SAMPLE_RATE, common::frames(10.0));
+    // A model change snaps on its own, so the model is in place before `gain` and `master` move.
+    let rack_at_point = || {
+        let mut rack = rack_with(Box::new(Amp::new()));
+        rack.module_mut(0)
+            .set_param(MODEL, model_number("bass-solid"));
+        run(&mut rack, &vec![0.0; SETTLE]);
+        for (idx, value) in [(GAIN, 100.0), (MASTER, 0.0)] {
+            rack.module_mut(0).set_param(idx, value);
+        }
+        rack
+    };
+    let mut glided = rack_at_point();
+    run(&mut glided, &vec![0.0; SETTLE]);
+    let mut reset = rack_at_point();
+    reset.module_mut(0).reset();
+    let (glided, reset) = (run(&mut glided, &input), run(&mut reset, &input));
+    let gap = glided
+        .iter()
+        .zip(&reset)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(gap < 1e-3 * peak(&glided), "gap {gap} of {}", peak(&glided));
+}
+
+#[test]
 fn amp_master_scales_the_output_over_its_range() {
     for (number, model) in models() {
         let at = |master: f32| {
