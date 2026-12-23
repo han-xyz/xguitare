@@ -94,7 +94,7 @@ pub struct Amp {
     tone: [Smoother; 3],
     tone_stack: ToneStack,
     master: Smoother,
-    trim: Smoother,
+    trim: Trim,
     presence: Smoother,
     presence_filter: Svf,
     resonance: Option<SvfCoefficients>,
@@ -127,7 +127,7 @@ impl Amp {
             tone: [BASS, MIDDLE, TREBLE].map(|idx| Smoother::new(values[idx] / 100.0)),
             tone_stack: ToneStack::default(),
             master: Smoother::new(master_gain(model, values[MASTER])),
-            trim: Smoother::new(trim_gain(model, values[GAIN], values[MASTER])),
+            trim: Trim::new(model, values[GAIN], values[MASTER]),
             presence: Smoother::new(values[PRESENCE] / 100.0),
             presence_filter: Svf::new(),
             resonance: None,
@@ -182,18 +182,13 @@ impl Amp {
             .set_target(bright_boost(self.model, self.values[GAIN]));
         self.master
             .set_target(master_gain(self.model, self.values[MASTER]));
-        self.trim.set_target(trim_gain(
-            self.model,
-            self.values[GAIN],
-            self.values[MASTER],
-        ));
         // The input fades in from silence below, so the new model's gains apply at once; a glide
         // from the old model's `headroom_db` would overdrive the new one's power amp, and a glide
         // of `pot` its stages.
         self.pot.snap();
         self.bright_boost.snap();
         self.master.snap();
-        self.trim.snap();
+        self.trim.snap(self.model);
         self.oversampler.reset();
         self.fade = 0.0;
     }
@@ -219,6 +214,8 @@ impl Amp {
                 .each_mut()
                 .map(|position| position.advance(chunk_frames));
             let stack = StackCoefficients::new(&model.stack, positions, self.oversampled_rate);
+            let mut trim = self.trim.applied;
+            let trim_step = (self.trim.advance(model, chunk_frames) - trim) / chunk.len() as f32;
             for sample in chunk {
                 let pot = self.pot.next_value();
                 let bright_boost = self.bright_boost.next_value();
@@ -245,7 +242,8 @@ impl Amp {
                     self.sag_release
                 };
                 self.sag_envelope += rate * (y.abs() - self.sag_envelope);
-                *sample = OUTPUT_GAIN * self.trim.next_value() * y;
+                trim += trim_step;
+                *sample = OUTPUT_GAIN * trim * y;
             }
         }
         self.oversampler.downsample(mono);
@@ -272,7 +270,7 @@ impl Module for Amp {
         self.pot.prepare(self.oversampled_rate);
         self.bright_boost.prepare(self.oversampled_rate);
         self.master.prepare(self.oversampled_rate);
-        self.trim.prepare(self.oversampled_rate);
+        self.trim.prepare(sample_rate);
         self.presence.prepare(sample_rate);
         for position in &mut self.tone {
             position.prepare(sample_rate);
@@ -292,7 +290,7 @@ impl Module for Amp {
         self.pot.snap();
         self.bright_boost.snap();
         self.master.snap();
-        self.trim.snap();
+        self.trim.snap(self.model);
         self.presence.snap();
         for position in &mut self.tone {
             position.snap();
@@ -318,8 +316,7 @@ impl Module for Amp {
                 self.pot.set_target(pot_gain(self.model, value));
                 self.bright_boost
                     .set_target(bright_boost(self.model, value));
-                self.trim
-                    .set_target(trim_gain(self.model, value, self.values[MASTER]));
+                self.trim.gain.set_target(pot_position_gain(value));
             }
             BASS => self.tone[0].set_target(value / 100.0),
             MIDDLE => self.tone[1].set_target(value / 100.0),
@@ -327,8 +324,7 @@ impl Module for Amp {
             PRESENCE => self.presence.set_target(value / 100.0),
             MASTER => {
                 self.master.set_target(master_gain(self.model, value));
-                self.trim
-                    .set_target(trim_gain(self.model, self.values[GAIN], value));
+                self.trim.master.set_target(master_position_gain(value));
             }
             LEVEL => self.level.set_target(db_to_linear(value)),
             _ => unreachable!("amp has no parameter {idx}"),
@@ -437,6 +433,11 @@ fn pot_gain(model: &AmpModel, gain: f32) -> f32 {
     db_to_linear(POT_RANGE_DB * (gain / 100.0 - 1.0) - model.pot_loss_db)
 }
 
+/// The `gain` pot's own gain, without the model's loss.
+fn pot_position_gain(gain: f32) -> f32 {
+    db_to_linear(POT_RANGE_DB * (gain / 100.0 - 1.0))
+}
+
 /// The treble bypass across the `gain` pot: full at 0, gone at 100.
 fn bright_boost(model: &AmpModel, gain: f32) -> f32 {
     match model.bright_hz {
@@ -449,8 +450,52 @@ fn master_gain(model: &AmpModel, master: f32) -> f32 {
     db_to_linear(MASTER_MIN_DB + MASTER_RANGE_DB * master / 100.0 - model.power.headroom_db)
 }
 
-fn trim_gain(model: &AmpModel, gain: f32, master: f32) -> f32 {
-    db_to_linear(model.trim_db_at(gain, master))
+/// The `master` pot's own gain, without the model's headroom.
+fn master_position_gain(master: f32) -> f32 {
+    db_to_linear(MASTER_MIN_DB + MASTER_RANGE_DB * master / 100.0)
+}
+
+/// The Amp model's output trim at the `gain` and `master` the drive has reached: its Smoothers take the
+/// same path as `Amp::pot` and `Amp::master`, so a new trim never lands on the old drive.
+struct Trim {
+    gain: Smoother,
+    master: Smoother,
+    applied: f32,
+}
+
+impl Trim {
+    fn new(model: &AmpModel, gain: f32, master: f32) -> Trim {
+        let mut trim = Trim {
+            gain: Smoother::new(pot_position_gain(gain)),
+            master: Smoother::new(master_position_gain(master)),
+            applied: 1.0,
+        };
+        trim.snap(model);
+        trim
+    }
+
+    fn prepare(&mut self, sample_rate: f32) {
+        self.gain.prepare(sample_rate);
+        self.master.prepare(sample_rate);
+    }
+
+    fn snap(&mut self, model: &AmpModel) {
+        self.gain.snap();
+        self.master.snap();
+        self.advance(model, 0);
+    }
+
+    fn advance(&mut self, model: &AmpModel, frames: usize) -> f32 {
+        let gain = 100.0 * (1.0 + linear_to_db(self.gain.advance(frames)) / POT_RANGE_DB);
+        let master =
+            100.0 * (linear_to_db(self.master.advance(frames)) - MASTER_MIN_DB) / MASTER_RANGE_DB;
+        self.applied = db_to_linear(model.trim_db_at(gain, master));
+        self.applied
+    }
+}
+
+fn linear_to_db(gain: f32) -> f32 {
+    20.0 * gain.log10()
 }
 
 /// Odd, bounded to ±1: `tanh` at `feedback` 0, blended towards `x / (1 + x^16)^(1/16)`, near a hard clip, at 1.

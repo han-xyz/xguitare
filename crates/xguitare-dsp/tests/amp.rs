@@ -420,6 +420,51 @@ fn amp_reset_applies_the_parameters_at_once() {
 }
 
 #[test]
+fn amp_gain_and_master_moves_do_not_burst() {
+    let first_50_ms = common::frames(50.0);
+    let input = sine(0.3, FUNDAMENTAL, SAMPLE_RATE, SETTLE);
+    let mut moves = vec![
+        ("american", GAIN, 0.0, 100.0, 50.0),
+        ("bass-solid", MASTER, 0.0, 100.0, 100.0),
+    ];
+    for master in [0.0, 25.0, 50.0, 75.0] {
+        moves.push(("bass-solid", GAIN, 100.0, 0.0, master));
+        moves.push(("bass-solid", GAIN, 0.0, 100.0, master));
+    }
+    let mut failures = Vec::new();
+    for (name, idx, from, to, held) in moves {
+        let other = if idx == GAIN { MASTER } else { GAIN };
+        let rack_at = |value: f32| {
+            let mut rack = rack_with(Box::new(Amp::new()));
+            for (idx, value) in [
+                (MODEL, model_number(name)),
+                (LEVEL, 0.0),
+                (other, held),
+                (idx, value),
+            ] {
+                rack.module_mut(0).set_param(idx, value);
+            }
+            rack.module_mut(0).reset();
+            rack
+        };
+        let loudest_settled = (0..=40)
+            .map(|step| peak(&run(&mut rack_at(2.5 * step as f32), &input)[SETTLE / 2..]))
+            .fold(0.0, f32::max);
+        let mut rack = rack_at(from);
+        run(&mut rack, &input);
+        rack.module_mut(0).set_param(idx, to);
+        let ratio = peak(&run(&mut rack, &input)[..first_50_ms]) / loudest_settled;
+        if ratio > 1.15 {
+            failures.push(format!(
+                "{name} {} {from} -> {to}, {} {held}: {ratio:.3} times the loudest settled peak on the way",
+                SPEC.params[idx].name, SPEC.params[other].name
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+#[test]
 fn amp_master_scales_the_output_over_its_range() {
     for (number, model) in models() {
         let at = |master: f32| {
@@ -458,8 +503,9 @@ fn amp_bright_cap_favours_the_highs_at_low_gain() {
 #[test]
 fn amp_float_parameters_glide_to_their_value() {
     // One period of 220 Hz past the oversampler's delay. A quiet input keeps `gain` out of
-    // saturation, and `bass` 0 shortens the tone stack's memory: a snapped `gain` leaves
-    // under 20 times the settled level there, a 5 ms glide more than 50 times.
+    // saturation, and `bass` 0 shortens the tone stack's memory. The trim moves with the drive
+    // and can hide a snap in the raw ratio or in the one with the trim divided out, so the
+    // smaller of the two counts: at most 22.4 for a snapped Parameter, at least 26.8 for a 5 ms glide.
     let start = 16;
     let window = start..start + 218;
     for (number, model) in models() {
@@ -483,9 +529,16 @@ fn amp_float_parameters_glide_to_their_value() {
             let after = run(&mut rack, &input[SETTLE..]);
             let first = rms(&after[window.clone()]);
             let last = rms(&after[SETTLE - window.len()..]);
+            let trim_db_with = |value: f32| match idx {
+                GAIN => model.trim_db_at(value, SPEC.params[MASTER].default),
+                MASTER => model.trim_db_at(SPEC.params[GAIN].default, value),
+                _ => 0.0,
+            };
+            let raw = first / last;
+            let untrimmed = raw * linear(trim_db_with(to) - trim_db_with(from));
             assert!(
-                first > 30.0 * last,
-                "{} {}: {first} then {last}",
+                raw.min(untrimmed) > 25.0,
+                "{} {}: {raw} times the settled level, {untrimmed} without the trim",
                 model.name,
                 SPEC.params[idx].name
             );
