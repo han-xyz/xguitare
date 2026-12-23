@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use xguitare_core::firstrun::{Created, ensure_bank};
 use xguitare_core::{Bank, BankEntry, ModuleRegistry};
+use xguitare_dsp::amp_model::MODELS;
 use xguitare_protocol::BankKind;
 
 struct TempDir(PathBuf);
@@ -567,6 +568,101 @@ fn guitar_presets_match_loudness_below_true_peak_ceiling() {
 #[test]
 fn bass_presets_match_loudness_below_true_peak_ceiling() {
     assert_matched_below_ceiling(BankKind::Bass, &BASS_NOTES_HZ, TARGET_BASS_LUFS, 18);
+}
+
+fn amp_loudness_lufs(input: &[f32], model: usize, gain: f32, master: f32) -> f32 {
+    let preset = xguitare_core::Preset::parse(&format!(
+        "name = \"Amp\"\n\n[[module]]\ntype = \"amp\"\n\n[module.params]\nmodel = {model}\ngain = {gain:?}\nmaster = {master:?}\n"
+    ))
+    .unwrap();
+    let [left, _] = render(&preset, std::path::Path::new("."), input);
+    short_term_max_lufs(&[&left])
+}
+
+/// Every Amp model's loudness at each `gain` (rows) and `master` (columns) of `points`.
+fn amp_loudness_grids(points: &[f32]) -> Vec<Vec<Vec<f32>>> {
+    let input = plucked(&GUITAR_NOTES_HZ, SAMPLE_RATE, 3.0, -18.0);
+    let row = &|model: usize, gain: f32| -> Vec<f32> {
+        points
+            .iter()
+            .map(|&master| amp_loudness_lufs(&input, model, gain, master))
+            .collect()
+    };
+    std::thread::scope(|scope| {
+        let models: Vec<Vec<_>> = (0..MODELS.len())
+            .map(|model| {
+                points
+                    .iter()
+                    .map(|&gain| scope.spawn(move || row(model, gain)))
+                    .collect()
+            })
+            .collect();
+        models
+            .into_iter()
+            .map(|rows| rows.into_iter().map(|row| row.join().unwrap()).collect())
+            .collect()
+    })
+}
+
+fn assert_models_match_tweed(points: &[f32]) {
+    let grids = amp_loudness_grids(points);
+    let mut failures = Vec::new();
+    for (model, grid) in MODELS.iter().zip(&grids) {
+        let mut worst = 0.0_f32;
+        for (row, gain) in points.iter().enumerate() {
+            for (column, master) in points.iter().enumerate() {
+                let offset = grid[row][column] - grids[0][row][column];
+                worst = worst.max(offset.abs());
+                let matched = offset.abs() <= 0.5;
+                if !matched {
+                    failures.push(format!(
+                        "{}: gain {gain}, master {master}: {offset:+.2} dB from tweed",
+                        model.name
+                    ));
+                }
+            }
+        }
+        println!("{}: worst offset {worst:.2} dB", model.name);
+    }
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+// The centres of the trim table's cells, where interpolation is furthest from a measured point.
+#[test]
+fn amp_models_match_tweed_over_gain_and_master() {
+    let centres: [f32; 8] = std::array::from_fn(|idx| 6.25 + 12.5 * idx as f32);
+    assert_models_match_tweed(&centres);
+}
+
+#[test]
+#[ignore = "about 80 s on 32 threads; run after changing a trim table"]
+fn amp_models_match_tweed_on_the_full_lattice() {
+    let lattice: [f32; 17] = std::array::from_fn(|idx| 6.25 * idx as f32);
+    assert_models_match_tweed(&lattice);
+}
+
+#[test]
+#[ignore = "generator: prints each Amp model's trim_db for amp_model.rs"]
+fn print_amp_trim_tables() {
+    let points: [f32; 9] = std::array::from_fn(|idx| 12.5 * idx as f32);
+    let grids = amp_loudness_grids(&points);
+    for (model, grid) in MODELS.iter().zip(&grids) {
+        println!("// {}\ntrim_db: [", model.name);
+        for ((row, tweed), trims) in grid.iter().zip(&grids[0]).zip(&model.trim_db) {
+            let cells: Vec<String> = row
+                .iter()
+                .zip(tweed)
+                .zip(trims)
+                .map(|((loudness, tweed), trim)| {
+                    let untrimmed = loudness - trim;
+                    // Adding 0.0 turns a rounded -0.0 into 0.0.
+                    format!("{:.1}", ((tweed - untrimmed) * 10.0).round() / 10.0 + 0.0)
+                })
+                .collect();
+            println!("    [{}],", cells.join(", "));
+        }
+        println!("],");
+    }
 }
 
 #[test]

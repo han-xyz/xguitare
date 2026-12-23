@@ -193,7 +193,8 @@ fn amp_output_is_bounded_at_every_corner() {
                 let case = format!("{} {settings:?}", model.name);
                 assert!(output.iter().all(|s| s.is_finite()), "{case}");
                 if PEAK_BOUNDED_MASTERS.contains(&master) {
-                    let bound = 1.5 * linear(level);
+                    let gain = settings.iter().find(|(idx, _)| *idx == GAIN).unwrap().1;
+                    let bound = 1.5 * linear(level + model.trim_db_at(gain, master));
                     assert!(peak(&output) <= bound, "{case}: peak {}", peak(&output));
                 }
             }
@@ -339,11 +340,40 @@ fn amp_model_change_under_signal() {
 }
 
 #[test]
+fn amp_gain_sweep_steps_no_more_on_a_steep_trim() {
+    let sweep_step = |name: &str| {
+        let input = sine(0.3, FUNDAMENTAL, SAMPLE_RATE, SETTLE);
+        let mut rack = rack_with(Box::new(Amp::new()));
+        for (idx, value) in [
+            (MODEL, model_number(name)),
+            (GAIN, 0.0),
+            (MASTER, 0.0),
+            (LEVEL, 0.0),
+        ] {
+            rack.module_mut(0).set_param(idx, value);
+        }
+        rack.module_mut(0).reset();
+        let mut output = run(&mut rack, &input);
+        for gain in [25.0, 50.0, 75.0, 100.0, 0.0] {
+            rack.module_mut(0).set_param(GAIN, gain);
+            output.extend(run(&mut rack, &input));
+        }
+        largest_step(&output)
+    };
+    let (steep, tweed) = (sweep_step("bass-solid"), sweep_step("tweed"));
+    assert!(
+        steep <= 2.0 * tweed,
+        "bass-solid step {steep}, tweed {tweed}"
+    );
+}
+
+#[test]
 fn amp_master_scales_the_output_over_its_range() {
     for (number, model) in models() {
         let at = |master: f32| {
             let settings = [(MODEL, number as f32), (GAIN, 10.0), (MASTER, master)];
-            db(rms(&settled(&settings, linear(-70.0), FUNDAMENTAL)))
+            db(rms(&settled(&settings, linear(-70.0), FUNDAMENTAL))
+                / linear(model.trim_db_at(10.0, master)))
         };
         let range = at(100.0) - at(0.0);
         assert!((range - 42.0).abs() <= 3.0, "{}: {range} dB", model.name);
@@ -739,9 +769,10 @@ fn amp_shaper_knee_hardens_with_feedback() {
             ];
             onset_peak(&amp_output(&settings, &input))
         };
-        let master = (TARGET_DB - db(at(0.0))) / MASTER_DB_PER_PERCENT;
+        let target_db = |master: f32| TARGET_DB + model.trim_db_at(10.0, master);
+        let master = (target_db(0.0) - db(at(0.0))) / MASTER_DB_PER_PERCENT;
         assert!(master <= 100.0, "{}: master {master}", model.name);
-        let ratio = at(master) / linear(TARGET_DB);
+        let ratio = at(master) / linear(target_db(master));
         let feedback = model.power.feedback;
         let lower = TANH_RATIO + 0.75 * feedback * (1.0 - TANH_RATIO);
         let upper = TANH_RATIO + (feedback + 0.3) * (1.0 - TANH_RATIO);
