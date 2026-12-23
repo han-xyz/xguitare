@@ -90,7 +90,7 @@ middle = 45
 treble = 55
 presence = 50
 master = 55
-level = -23.6
+level = -21.9
 
 [[module]]
 type = "cabinet"
@@ -310,7 +310,7 @@ amp.middle = 60 %
 amp.treble = 55 %
 amp.presence = 50 %
 amp.master = 55 %
-amp.level = -21.3 dB
+amp.level = -20.6 dB
 amp.bypass = no
 $ xguitare get amp.gain
 amp.gain = 100 %

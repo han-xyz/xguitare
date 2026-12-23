@@ -24,7 +24,7 @@ middle = 50
 treble = 50
 presence = 50
 master = 45
-level = -6.1
+level = -8.3
 
 [[module]]
 type = "cabinet"
