@@ -2346,3 +2346,56 @@ fn starters_counts_one_in_the_singular() {
         out.stdout
     );
 }
+
+#[test]
+fn an_f32_volume_prints_without_the_widening_digits() {
+    for (wire, shown) in [
+        ("-3.299999952316284", "-3.3"),
+        ("-6.050000190734863", "-6.05"),
+    ] {
+        let out = cli(
+            &["track", "edit", "0", "--volume", shown],
+            reply(&format!(
+                r#"{{"ok":true,"index":0,"name":"Lead","input":null,"volume_db":{wire},"pan":0.30000001192092896,"mute":false,"solo":false,"arm":false,"to_master":true}}"#
+            )),
+        );
+        assert_eq!(
+            out.stdout,
+            format!(
+                "track 0 Lead: input -, volume {shown} dB, pan 0.3, mute no, solo no, arm no, to master yes\n"
+            )
+        );
+        let out = cli(
+            &["master", shown],
+            reply(&format!(r#"{{"ok":true,"volume_db":{wire}}}"#)),
+        );
+        assert_eq!(out.stdout, format!("master {shown} dB\n"));
+    }
+}
+
+#[test]
+fn status_prints_f32_volumes_without_the_widening_digits() {
+    let out = cli(
+        &["status"],
+        reply(
+            r#"{"ok":true,"preset":null,"connections":[],"project":"Song","tracks":[{"id":0,"name":"Guitar","input":null,"volume_db":-3.299999952316284,"pan":0.30000001192092896,"mute":false,"solo":false,"armed":false,"to_master":true,"sends":[{"bus":0,"level_db":-6.050000190734863,"pre":false}]}],"buses":[{"id":1,"name":"Verb","volume_db":-3.299999952316284,"pan":0.30000001192092896,"mute":false,"solo":false}],"master":{"volume_db":-6.050000190734863}}"#,
+        ),
+    );
+    for part in [
+        "; -3.3 dB, pan 0.3; peak",
+        "send Verb: -6.05 dB, post",
+        "0 Verb: -; -3.3 dB, pan 0.3;",
+        "master: -6.05 dB;",
+    ] {
+        assert!(out.stdout.contains(part), "{part}: {}", out.stdout);
+    }
+}
+
+#[test]
+fn an_f64_value_prints_all_its_digits() {
+    let out = cli(
+        &["metronome", "tap"],
+        reply(r#"{"ok":true,"bpm":97.43589743589745}"#),
+    );
+    assert_eq!(out.stdout, "tap 97.43589743589745 bpm\n");
+}

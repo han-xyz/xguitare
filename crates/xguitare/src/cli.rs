@@ -1164,7 +1164,7 @@ fn render_project_status(lines: &mut String, status: &StatusReply) {
     let _ = writeln!(
         lines,
         "master: {} dB; {}",
-        or_dash(master.and_then(|master| master.volume_db)),
+        or_dash(master.and_then(|master| master.volume_db).map(number_text)),
         out_text(
             master.map_or([None, None], |master| master.peak_db),
             master.is_some_and(|master| master.clip)
@@ -1203,8 +1203,8 @@ fn render_tracks(lines: &mut String, status: &StatusReply) {
             "  {index}{selected} {}: {flags}; input {}; {} dB, pan {}; peak {peak:.1} dB; {}",
             without_control_chars(&track.name),
             shown(track.input.as_deref()),
-            or_dash(track.volume_db),
-            track.pan,
+            or_dash(track.volume_db.map(number_text)),
+            number_text(track.pan),
             out_text(track.peak_db, track.clip),
         );
         for send in &track.sends {
@@ -1213,7 +1213,7 @@ fn render_tracks(lines: &mut String, status: &StatusReply) {
                 lines,
                 "      send {}: {} dB, {}",
                 shown(bus),
-                or_dash(send.level_db),
+                or_dash(send.level_db.map(number_text)),
                 pre_text(send.pre)
             );
         }
@@ -1237,8 +1237,8 @@ fn render_buses(lines: &mut String, status: &StatusReply) {
             lines,
             "  {index} {}: {flags}; {} dB, pan {}; {}",
             without_control_chars(&bus.name),
-            or_dash(bus.volume_db),
-            bus.pan,
+            or_dash(bus.volume_db.map(number_text)),
+            number_text(bus.pan),
             out_text(bus.peak_db, bus.clip),
         );
     }
@@ -1323,8 +1323,22 @@ fn text(value: &Value) -> String {
         Value::String(text) => without_control_chars(text),
         Value::Number(number) if number.is_f64() => number
             .as_f64()
-            .map_or_else(|| number.to_string(), |float| float.to_string()),
+            .map_or_else(|| number.to_string(), number_text),
         other => other.to_string(),
+    }
+}
+
+/// The Daemon widens its `f32` values to `f64` on the wire, so a value that is exactly an `f32` prints as one: `-3.3`, not `-3.299999952316284`.
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "the narrowed value is used only when widening it gives the same bits back"
+)]
+fn number_text(value: f64) -> String {
+    let narrow = value as f32;
+    if f64::from(narrow).to_bits() == value.to_bits() {
+        narrow.to_string()
+    } else {
+        value.to_string()
     }
 }
 
