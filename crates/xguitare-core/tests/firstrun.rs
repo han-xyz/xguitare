@@ -49,6 +49,7 @@ const GUITAR_BANK_FILES: [&str; 26] = [
 ];
 
 #[test]
+#[allow(clippy::too_many_lines, reason = "one row per starter Preset")]
 fn guitar_bank_seeds_its_presets_and_irs() {
     let temp = temp_dir("missing");
     let dir = temp.0.join("bank");
@@ -94,14 +95,19 @@ fn guitar_bank_seeds_its_presets_and_irs() {
             "Amp Modern"
         ]
     );
-    let types: Vec<&[&str]> = racks[8..]
-        .iter()
-        .map(|(_, types)| types.as_slice())
-        .collect();
+    let types: Vec<&[&str]> = racks.iter().map(|(_, types)| types.as_slice()).collect();
     assert_eq!(
         types,
         [
-            &["gate", "drive", "amp", "eq", "cabinet"][..],
+            &["gate", "amp", "cabinet", "reverb"][..],
+            &["gate", "drive", "amp", "cabinet", "delay", "reverb"],
+            &["gate", "drive", "amp", "cabinet", "delay", "reverb"],
+            &["gate", "drive", "amp", "cabinet", "reverb"],
+            &["gate", "amp", "cabinet", "reverb"],
+            &["gate", "drive", "amp", "cabinet", "delay", "reverb"],
+            &["compressor", "drive", "amp", "cabinet", "reverb"],
+            &["compressor", "amp", "cabinet", "chorus"],
+            &["gate", "drive", "amp", "eq", "cabinet"],
             &["gate", "drive", "amp", "eq", "limiter", "cabinet"],
             &["gate", "fuzz", "amp", "cabinet", "reverb"],
             &["gate", "drive", "eq", "amp", "cabinet"],
@@ -209,14 +215,17 @@ fn bass_bank_seeds_its_presets_and_irs() {
             "Fuzz Bass"
         ]
     );
-    let types: Vec<&[&str]> = racks[6..]
-        .iter()
-        .map(|(_, types)| types.as_slice())
-        .collect();
+    let types: Vec<&[&str]> = racks.iter().map(|(_, types)| types.as_slice()).collect();
     assert_eq!(
         types,
         [
-            &["compressor", "autowah", "eq", "cabinet"][..],
+            &["gate", "compressor", "amp", "cabinet", "reverb"][..],
+            &["compressor", "amp", "cabinet", "chorus"],
+            &["compressor", "amp", "cabinet", "delay"],
+            &["gate", "fuzz", "amp", "cabinet"],
+            &["compressor", "amp", "cabinet", "flanger"],
+            &["compressor", "amp", "cabinet"],
+            &["compressor", "autowah", "eq", "cabinet"],
             &["eq", "blend", "limiter", "cabinet"],
             &["compressor", "blend", "eq", "limiter", "cabinet"],
             &["gate", "compressor", "eq", "blend", "limiter", "cabinet"],
