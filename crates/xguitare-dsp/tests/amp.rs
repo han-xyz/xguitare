@@ -421,11 +421,18 @@ fn amp_reset_applies_the_parameters_at_once() {
 
 #[test]
 fn amp_gain_and_master_moves_do_not_burst() {
+    const INSTANTS: usize = 8;
     let first_50_ms = common::frames(50.0);
-    let input = sine(0.3, FUNDAMENTAL, SAMPLE_RATE, SETTLE);
+    let period = SAMPLE_RATE / FUNDAMENTAL;
+    let input = sine(
+        0.3,
+        FUNDAMENTAL,
+        SAMPLE_RATE,
+        SETTLE + period as usize + first_50_ms,
+    );
     let mut moves = vec![
         ("american", GAIN, 0.0, 100.0, 50.0),
-        ("bass-solid", MASTER, 0.0, 100.0, 100.0),
+        ("bass-solid", MASTER, 0.0, 100.0, 25.0),
     ];
     for master in [0.0, 25.0, 50.0, 75.0] {
         moves.push(("bass-solid", GAIN, 100.0, 0.0, master));
@@ -448,12 +455,18 @@ fn amp_gain_and_master_moves_do_not_burst() {
             rack
         };
         let loudest_settled = (0..=40)
-            .map(|step| peak(&run(&mut rack_at(2.5 * step as f32), &input)[SETTLE / 2..]))
+            .map(|step| peak(&run(&mut rack_at(2.5 * step as f32), &input[..SETTLE])[SETTLE / 2..]))
             .fold(0.0, f32::max);
-        let mut rack = rack_at(from);
-        run(&mut rack, &input);
-        rack.module_mut(0).set_param(idx, to);
-        let ratio = peak(&run(&mut rack, &input)[..first_50_ms]) / loudest_settled;
+        let loudest_moved = (0..INSTANTS)
+            .map(|instant| {
+                let start = SETTLE + (period * instant as f32 / INSTANTS as f32) as usize;
+                let mut rack = rack_at(from);
+                run(&mut rack, &input[..start]);
+                rack.module_mut(0).set_param(idx, to);
+                peak(&run(&mut rack, &input[start..start + first_50_ms]))
+            })
+            .fold(0.0, f32::max);
+        let ratio = loudest_moved / loudest_settled;
         if ratio > 1.15 {
             failures.push(format!(
                 "{name} {} {from} -> {to}, {} {held}: {ratio:.3} times the loudest settled peak on the way",
@@ -505,7 +518,7 @@ fn amp_float_parameters_glide_to_their_value() {
     // One period of 220 Hz past the oversampler's delay. A quiet input keeps `gain` out of
     // saturation, and `bass` 0 shortens the tone stack's memory. The trim moves with the drive
     // and can hide a snap in the raw ratio or in the one with the trim divided out, so the
-    // smaller of the two counts: at most 22.4 for a snapped Parameter, at least 26.8 for a 5 ms glide.
+    // smaller of the two counts: at most 24.2 for a snapped Parameter, at least 26.8 for a 5 ms glide.
     let start = 16;
     let window = start..start + 218;
     for (number, model) in models() {

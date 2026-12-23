@@ -26,6 +26,7 @@ const MASTER_RANGE_DB: f32 = 42.0;
 const BRIGHT_MAX_BOOST: f32 = 3.0;
 const PRESENCE_MAX_DB: f32 = 12.0;
 const CONTROL_STEP_FRAMES: usize = 32;
+const TRIM_STEP_FRAMES: usize = 4;
 const PRESENCE_Q: f32 = std::f32::consts::FRAC_1_SQRT_2;
 const SHELF_OCTAVE: f32 = 2.0;
 const RESONANCE_MAX_DB: f32 = 4.0;
@@ -214,36 +215,39 @@ impl Amp {
                 .each_mut()
                 .map(|position| position.advance(chunk_frames));
             let stack = StackCoefficients::new(&model.stack, positions, self.oversampled_rate);
-            let mut trim = self.trim.applied;
-            let trim_step = (self.trim.advance(model, chunk_frames) - trim) / chunk.len() as f32;
-            for sample in chunk {
-                let pot = self.pot.next_value();
-                let bright_boost = self.bright_boost.next_value();
-                let master = self.master.next_value();
-                let mut x = *sample;
-                for (idx, filters) in self.stages[..model.stages.len()].iter_mut().enumerate() {
-                    x = filters.process(x);
-                    if idx == 0 {
-                        x = pot * (x + bright_boost * self.bright.high_pass(x));
+            for step in chunk.chunks_mut(TRIM_STEP_FRAMES * OVERSAMPLING as usize) {
+                let step_frames = step.len() / OVERSAMPLING as usize;
+                let mut trim = self.trim.applied;
+                let trim_step = (self.trim.advance(model, step_frames) - trim) / step.len() as f32;
+                for sample in step {
+                    let pot = self.pot.next_value();
+                    let bright_boost = self.bright_boost.next_value();
+                    let master = self.master.next_value();
+                    let mut x = *sample;
+                    for (idx, filters) in self.stages[..model.stages.len()].iter_mut().enumerate() {
+                        x = filters.process(x);
+                        if idx == 0 {
+                            x = pot * (x + bright_boost * self.bright.high_pass(x));
+                        }
+                        if idx == model.stack_after {
+                            x = self.tone_stack.process(&stack, x);
+                        }
                     }
-                    if idx == model.stack_after {
-                        x = self.tone_stack.process(&stack, x);
+                    x = self.presence_filter.process(&presence, x);
+                    if let Some(resonance) = &self.resonance {
+                        x = self.resonance_filter.process(resonance, x);
                     }
+                    let sag = 1.0 - self.sag_depth * self.sag_envelope.min(1.0);
+                    let y = push_pull(sag * master * x, feedback);
+                    let rate = if y.abs() > self.sag_envelope {
+                        self.sag_attack
+                    } else {
+                        self.sag_release
+                    };
+                    self.sag_envelope += rate * (y.abs() - self.sag_envelope);
+                    trim += trim_step;
+                    *sample = OUTPUT_GAIN * trim * y;
                 }
-                x = self.presence_filter.process(&presence, x);
-                if let Some(resonance) = &self.resonance {
-                    x = self.resonance_filter.process(resonance, x);
-                }
-                let sag = 1.0 - self.sag_depth * self.sag_envelope.min(1.0);
-                let y = push_pull(sag * master * x, feedback);
-                let rate = if y.abs() > self.sag_envelope {
-                    self.sag_attack
-                } else {
-                    self.sag_release
-                };
-                self.sag_envelope += rate * (y.abs() - self.sag_envelope);
-                trim += trim_step;
-                *sample = OUTPUT_GAIN * trim * y;
             }
         }
         self.oversampler.downsample(mono);
