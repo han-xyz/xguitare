@@ -80,6 +80,7 @@ All notable changes to xguitare are listed here. The format follows [Keep a Chan
 
 ### Fixed
 
+- `xguitare starters` prints `1 preset` and `1 cabinet IR`, not `1 presets` and `1 cabinet IRs`.
 - A Bank is ordered by the number each file name starts with, so `9-` comes before `10-` and `99-` before `100-`; before, the names were compared as text.
 - `project open --restore` refuses a Project whose `project.toml` is from a newer format (`project format <n> is newer than this xguitare (reads up to 1)`) instead of letting the next save overwrite it; a broken `project.toml` still does not block the restore.
 - `project save` and `project close` remove `project.autosave.toml`, so a later `project open --restore` no longer loads state older than the saved file.

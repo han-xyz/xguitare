@@ -364,7 +364,7 @@ fn starters_with_only_irs_lists_them() {
         &["starters"],
         reply(r#"{"ok":true,"presets":[],"irs":["cab-4x12.wav"]}"#),
     );
-    assert_eq!(out.stdout, "added 0 presets, 1 cabinet IRs\ncab-4x12.wav\n");
+    assert_eq!(out.stdout, "added 0 presets, 1 cabinet IR\ncab-4x12.wav\n");
 }
 
 #[test]
@@ -2318,5 +2318,31 @@ fn a_newer_protocol_still_warns() {
     assert_eq!(
         unreadable.stderr,
         "warning: the Daemon speaks protocol 2, this xguitare knows 1; update xguitare\nerror: the status answer is malformed: invalid type: string \"many\", expected u64\n"
+    );
+}
+
+#[test]
+fn starters_counts_one_in_the_singular() {
+    let out = cli(
+        &["starters"],
+        reply(
+            r#"{"ok":true,"presets":["16-amp-tweed.toml"],"irs":["a.wav","b.wav","c.wav","d.wav"]}"#,
+        ),
+    );
+    assert!(
+        out.stdout.starts_with("added 1 preset, 4 cabinet IRs\n"),
+        "{}",
+        out.stdout
+    );
+    let out = cli(
+        &["starters"],
+        reply(
+            r#"{"ok":true,"presets":["1.toml","2.toml","3.toml","4.toml","5.toml","6.toml"],"irs":["a.wav"]}"#,
+        ),
+    );
+    assert!(
+        out.stdout.starts_with("added 6 presets, 1 cabinet IR\n"),
+        "{}",
+        out.stdout
     );
 }

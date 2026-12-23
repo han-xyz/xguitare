@@ -811,14 +811,19 @@ fn render_starters(payload: &Value) -> String {
         return "nothing to add\n".to_string();
     }
     let mut lines = format!(
-        "added {} presets, {} cabinet IRs\n",
-        presets.len(),
-        irs.len()
+        "added {}, {}\n",
+        counted(presets.len(), "preset"),
+        counted(irs.len(), "cabinet IR")
     );
     for file in presets.into_iter().chain(irs) {
         let _ = writeln!(lines, "{}", text(file));
     }
     lines
+}
+
+fn counted(count: usize, noun: &str) -> String {
+    let plural = if count == 1 { "" } else { "s" };
+    format!("{count} {noun}{plural}")
 }
 
 fn render_open(payload: &Value) -> String {
