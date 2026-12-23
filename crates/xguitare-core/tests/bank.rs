@@ -46,3 +46,24 @@ fn by_name_or_number() {
     assert!(bank.by_name_or_number("9").is_none());
     assert!(bank.by_name_or_number("zzz").is_none());
 }
+
+#[test]
+fn sorted_by_leading_number_then_file_name() {
+    let dir = std::env::temp_dir().join(format!("xguitare-bank-{}-numbers", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let ordered = [
+        "01-e.toml",
+        "9-a.toml",
+        "10-b.toml",
+        "99-c.toml",
+        "100-d.toml",
+        "zz.toml",
+    ];
+    for file in ordered {
+        fs::write(dir.join(file), "name = \"A\"\n").unwrap();
+    }
+    let bank = Bank::load_dir(&dir).unwrap();
+    let files: Vec<_> = bank.entries.iter().map(BankEntry::file).collect();
+    assert_eq!(files, ordered.map(|file| dir.join(file)));
+}

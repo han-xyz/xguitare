@@ -133,7 +133,7 @@ Response:
 | Key | Value |
 | --- | --- |
 | `active` | Program number of the active Preset, `null` as for `status.program`. |
-| `entries` | Every `*.toml` file of the Bank directory, sorted by file name. |
+| `entries` | Every `*.toml` file of the Bank directory, sorted by the number its file name starts with, then by file name; files without a leading number last. |
 | `entries[].program` | Position in the Bank, from 0; the number `load` and MIDI program change use. |
 | `entries[].name` | The Preset's `name`; for an invalid file, the file name without `.toml`. |
 | `entries[].valid` | `false` when the file does not parse as a Preset. |
@@ -297,7 +297,7 @@ Errors:
 
 ## bank_starters
 
-Adds the starter Presets and Cabinet IRs of the configured `bank_kind` that the Bank lacks, and reads the Bank again. A starter Preset is missing when no valid Preset in the Bank has its `name`, compared case-insensitively as `save` with `as` compares; a Bank file that does not parse has no name, does not count and is left as it is. Each missing Preset is written as a new file the way `save` with `as` writes one, `<NN>-<slug>.toml` with `NN` counted on from the Bank's highest number, in starter order. A Cabinet IR that a starter Preset of that kind names is missing when it is found neither under the IR directory (`ir_dir`) nor in the Bank directory; it is synthesized at 48 kHz and written into the Bank directory as a temp file linked into place. An existing file is never replaced. Bank positions follow the file names: the new files take the numbers after the Bank's highest, so in a Bank whose highest number is 99, or that holds files sorting after the numbered ones, existing Presets' program numbers move, as with `save` with `as`.
+Adds the starter Presets and Cabinet IRs of the configured `bank_kind` that the Bank lacks, and reads the Bank again. A starter Preset is missing when no valid Preset in the Bank has its `name`, compared case-insensitively as `save` with `as` compares; a Bank file that does not parse has no name, does not count and is left as it is. Each missing Preset is written as a new file the way `save` with `as` writes one, `<NN>-<slug>.toml` with `NN` counted on from the Bank's highest number, in starter order. A Cabinet IR that a starter Preset of that kind names is missing when it is found neither under the IR directory (`ir_dir`) nor in the Bank directory; it is synthesized at 48 kHz and written into the Bank directory as a temp file linked into place. An existing file is never replaced. Bank positions follow the file names: the new files take the numbers after the Bank's highest, so in a Bank that holds files whose names do not start with a number and `-`, existing Presets' program numbers may move, as with `save` with `as`.
 
 Two consequences: a starter Preset the user deleted comes back on the next `bank_starters`; and `bank_kind` decides which starters are added, also when the config sets its own `bank_dir`.
 

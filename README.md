@@ -159,7 +159,7 @@ Modules and Parameters (`min..max default unit`). In `autowah` the bp mode peaks
 
 For every model the stage gains, the low-pass corners (high cuts), `headroom_db` (how hard `master` drives the power amp) and the bright-cap corner are voiced, not measured. A shelf band's frequency is where it has reached its full boost or cut, as an amp manual quotes it; at 50 a band is flat.
 
-Bank numbering: every `*.toml` file in the Bank directory, sorted by file name, numbered from 0. That number is the program number for `load` and for MIDI; prefix file names with `01-`, `02-`, ... to fix the order. A file that does not parse keeps its number and shows in `list` with `!` and the error.
+Bank numbering: every `*.toml` file in the Bank directory, sorted by the number its file name starts with, then by file name, files without a leading number last; numbered from 0. That number is the program number for `load` and for MIDI; prefix file names with `01-`, `02-`, ... to fix the order. A file that does not parse keeps its number and shows in `list` with `!` and the error.
 
 Hot reload: the Daemon watches the Bank directory. Saving the active Preset's file in an editor switches to the new version with a short crossfade; if the file no longer parses, the Daemon logs the error and keeps playing the old version. Adding, removing or renaming files renumbers the Bank.
 
@@ -182,7 +182,7 @@ Six more (programs 15 to 20) play the `amp` Module, each Amp model into the cabi
 - Amp Lead: `gate`, `lead` at high `gain`, 4x12.
 - Amp Modern: `gate`, `modern` at high `gain` with the mids lowered, 4x12.
 
-A Bank created before these Presets existed does not get them: the first run only creates a missing Bank. `xguitare starters` (the Control API's `bank_starters`) adds every starter Preset whose name no Preset in the Bank has (compared case-insensitively) and every Cabinet IR they name that is found neither in the IR directory nor in the Bank directory. It never replaces a file: new Presets are numbered after the Bank's highest number, in starter order, and a Bank file that does not parse is left as it is. Program numbers follow the file names, so in a Bank whose highest number is 99, or that holds files sorting after the numbered ones, existing Presets' program numbers move, as with `save --as`. A starter Preset you deleted comes back on the next run. The set is that of `bank_kind` (guitar or bass), also when the config sets its own `bank_dir`. The Daemon must be running:
+A Bank created before these Presets existed does not get them: the first run only creates a missing Bank. `xguitare starters` (the Control API's `bank_starters`) adds every starter Preset whose name no Preset in the Bank has (compared case-insensitively) and every Cabinet IR they name that is found neither in the IR directory nor in the Bank directory. It never replaces a file: new Presets are numbered after the Bank's highest number, in starter order, and a Bank file that does not parse is left as it is. Program numbers follow the file names, so in a Bank that holds files whose names do not start with a number and `-`, existing Presets' program numbers may move, as with `save --as`. A starter Preset you deleted comes back on the next run. The set is that of `bank_kind` (guitar or bass), also when the config sets its own `bank_dir`. The Daemon must be running:
 
 ```console
 $ xguitare starters

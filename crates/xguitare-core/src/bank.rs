@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -27,7 +28,7 @@ impl Bank {
                 files.push(path);
             }
         }
-        files.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
+        files.sort_by_cached_key(|file| program_order(file));
         let entries = files.into_iter().map(load_entry).collect();
         Ok(Bank {
             dir: dir.to_path_buf(),
@@ -56,6 +57,17 @@ impl BankEntry {
             BankEntry::Valid { file, .. } | BankEntry::Invalid { file, .. } => file,
         }
     }
+}
+
+/// Numbered files first, by the value of the number their name starts with, then by name.
+fn program_order(file: &Path) -> (bool, Option<u64>, OsString) {
+    let name = file.file_name().unwrap_or_default();
+    let number = name
+        .to_string_lossy()
+        .split(|c: char| !c.is_ascii_digit())
+        .next()
+        .and_then(|digits| digits.parse().ok());
+    (number.is_none(), number, name.to_os_string())
 }
 
 fn load_entry(file: PathBuf) -> BankEntry {
