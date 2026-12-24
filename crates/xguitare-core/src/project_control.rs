@@ -463,6 +463,12 @@ pub fn read_project(ticket: &ReadTicket) -> ReadProject {
     }
 }
 
+/// Whether `project_open` would install `read` as it is: no Project was opened or closed, and `projects_dir` did not change, since its ticket.
+pub fn read_is_current(state: &EngineState, read: &ReadProject) -> bool {
+    read.ticket.open_changes == state.projects.open_changes
+        && read.ticket.projects_dir == state.config.projects_dir
+}
+
 fn read_ticket(state: &EngineState, name: &str, restore: bool) -> ReadTicket {
     ReadTicket {
         projects_dir: state.config.projects_dir.clone(),
@@ -506,8 +512,7 @@ pub(crate) fn project_open(
         Some(read)
             if read.ticket.name == name
                 && read.ticket.restore == restore
-                && read.ticket.open_changes == state.projects.open_changes
-                && read.ticket.projects_dir == state.config.projects_dir =>
+                && read_is_current(state, &read) =>
         {
             read
         }

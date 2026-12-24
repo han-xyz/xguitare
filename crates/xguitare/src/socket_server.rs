@@ -14,9 +14,9 @@ use xguitare_core::control::{
     ConnectionId, EngineState, close_connection, handle_request, open_connection, parse_line,
 };
 use xguitare_core::ports::AudioPorts;
-use xguitare_core::project_control::{begin_project_read, read_project};
+use xguitare_core::project_control::{begin_project_read, read_is_current, read_project};
 use xguitare_core::{BuildWarning, SOCKET_DIR_MODE, SocketDirError, secure_socket_dir};
-use xguitare_protocol::{Request, Response};
+use xguitare_protocol::{CODE_STILL_CLOSING, Request, Response, STILL_CLOSING};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 const READ_TICK: Duration = Duration::from_secs(1);
@@ -25,6 +25,7 @@ const MAX_LINE: usize = 64 * 1024;
 const TOO_LONG: &str = r#"{"ok":false,"error":"request too long"}"#;
 const TOO_MANY: &str = r#"{"ok":false,"error":"too many connections"}"#;
 const LOCK_FILE_MODE: u32 = 0o600;
+const MAX_REREADS: usize = 3;
 
 /// The Daemon's cap on concurrent control connections.
 pub const MAX_CONNECTIONS: usize = 32;
@@ -365,7 +366,7 @@ fn answer_lines(
     Ok(())
 }
 
-/// Answers `request` under the state lock; a `project_open` reads its files between two locks, holding `one_project_read` from before the first until the install, so only one copy of a Project's Takes is decoded at a time.
+/// Answers `request` under the state lock; a `project_open` reads its files between two locks, again while the read is stale and at most `MAX_REREADS` more times, holding `one_project_read` from before the first until the install, so only one copy of a Project's Takes is decoded at a time.
 fn answer(
     state: &Mutex<EngineState>,
     one_project_read: &Mutex<()>,
@@ -375,16 +376,28 @@ fn answer(
 ) -> (Response, Vec<BuildWarning>) {
     let _reading = matches!(request, Request::ProjectOpen { .. }).then(|| lock(one_project_read));
     let mut guard = lock(state);
-    let read = match begin_project_read(&guard, &request) {
-        None => None,
-        Some(Err(response)) => return (response, Vec::new()),
-        Some(Ok(ticket)) => {
-            drop(guard);
-            let read = read_project(&ticket);
-            guard = lock(state);
-            Some(read)
+    let mut read = None;
+    let mut reads = 0;
+    while !read
+        .as_ref()
+        .is_some_and(|read| read_is_current(&guard, read))
+    {
+        match begin_project_read(&guard, &request) {
+            None => break,
+            Some(Err(response)) => return (response, Vec::new()),
+            Some(Ok(_)) if reads > MAX_REREADS => {
+                let response = Response::err_code(STILL_CLOSING, CODE_STILL_CLOSING);
+                return (response, Vec::new());
+            }
+            Some(Ok(ticket)) => {
+                drop(guard);
+                drop(read.take());
+                read = Some(read_project(&ticket));
+                reads += 1;
+                guard = lock(state);
+            }
         }
-    };
+    }
     let ports = ports.upgrade();
     let ports = ports.as_deref().map(|ports| ports as &dyn AudioPorts);
     handle_request(&mut guard, ports, connection, request, read)

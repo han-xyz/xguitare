@@ -83,6 +83,7 @@ All notable changes to xguitare are listed here. The format follows [Keep a Chan
 
 ### Fixed
 
+- `project_open` no longer reads a Project a second time under the state lock when another connection changed the state during the first read: the Daemon stays responsive if that read hangs.
 - The CLI prints a volume or pan as it was set, `-3.3 dB`, not `-3.299999952316284 dB`.
 - `xguitare starters` prints `1 preset` and `1 cabinet IR`, not `1 presets` and `1 cabinet IRs`.
 - A Bank is ordered by the number each file name starts with, so `9-` comes before `10-` and `99-` before `100-`; before, the names were compared as text.
