@@ -102,6 +102,10 @@ All notable changes to xguitare are listed here. The format follows [Keep a Chan
 - A Daemon keeps running when its stderr goes away, such as one the GUI started after the GUI crashes: a failed log write is dropped instead of ending the Daemon.
 - A `load` or MIDI program change right after `save` installs the saved Preset, not the values from before the save.
 
+### Security
+
+- Updated `serde_json` to 1.0.157 (RUSTSEC-2026-0649, -0650, -0659), `url` to 2.5.9 (RUSTSEC-2026-0592), `toml` to 1.2.3 (two parser stack overflows) and `serde` to 1.0.230 (1.0.229 was yanked).
+
 ### Known
 
 - Some crates under eframe/winit are unmaintained: ttf-parser (RUSTSEC-2026-0192) and zbus_names, zvariant, zvariant_derive (RUSTSEC-2026-0370, RUSTSEC-2026-0371, RUSTSEC-2026-0372). They are transitive; nothing to do until egui moves off them.
