@@ -733,7 +733,7 @@ Errors:
 | `error` | When |
 | --- | --- |
 | `a project is open; close it first` | A Project is open. |
-| `a project is still closing; try again` | As `project_new`. |
+| `a project is still closing; try again` | As `project_new`; also when Projects kept being opened or closed, or `projects_dir` changed, during four reads of this one. Same `code`. |
 | `no project '<name>'` | The folder has no `project.toml`, e.g. `no project '../etc'`. |
 | `project rate <rate> Hz differs from the engine rate <rate> Hz` | The Project was recorded at another sample rate. |
 | `cannot load take <file>: <reason>` | A Take file cannot be read or is not mono. |
