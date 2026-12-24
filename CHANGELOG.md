@@ -100,6 +100,7 @@ All notable changes to xguitare are listed here. The format follows [Keep a Chan
 - A Daemon the GUI started that exits before it answers (a bad config key, JACK not running) is no longer started again every 5 s behind a `Daemon disconnected` banner: the rack shows the red `The Daemon exited` banner with the Daemon's last stderr line and when it starts again, and the GUI starts it again after a pause that grows from 5 s to 60 s; a Daemon you start is picked up at once.
 - A Take being recorded when the Daemon crashes or is killed is no longer an unreadable file: its file under `takes/` is a valid WAV from its creation and holds the audio up to its last flush, so at most about one second is lost; it is not added to the Project (`takes unused` lists it).
 - A Daemon keeps running when its stderr goes away, such as one the GUI started after the GUI crashes: a failed log write is dropped instead of ending the Daemon.
+- A `load` or MIDI program change right after `save` installs the saved Preset, not the values from before the save.
 
 ### Known
 

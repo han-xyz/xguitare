@@ -192,14 +192,16 @@ pub(crate) fn bypass(
 
 pub(crate) fn save(state: &mut EngineState) -> Result<Value, String> {
     let (file, preset) = state.active.as_ref().ok_or(NO_PRESET)?;
-    if state.bank.position(file).is_none() {
-        return Err(ACTIVE_REMOVED.to_string());
-    }
+    let program = state.bank.position(file).ok_or(ACTIVE_REMOVED)?;
     let text = preset.to_toml();
     write_through(file, &text).map_err(|err| format!("cannot save {}: {err}", file.display()))?;
     let payload = json!({"path": file.display().to_string()});
     let saved = Preset::parse(&text).expect("a saved Preset parses back");
     state.saved.insert(file.clone(), saved.clone());
+    state.bank.entries[program] = BankEntry::Valid {
+        file: file.clone(),
+        preset: saved.clone(),
+    };
     if let Some((_, active)) = state.active.as_mut() {
         *active = saved;
     }

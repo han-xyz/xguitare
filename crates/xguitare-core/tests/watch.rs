@@ -307,6 +307,45 @@ fn own_save_keeps_later_live_change() {
 }
 
 #[test]
+fn load_after_save_reads_saved_preset() {
+    let (mut state, _audio) = state("load-after-save");
+    let set = Request::Set {
+        param: "gain.level".to_string(),
+        value: -4.3,
+        track: None,
+        bus: None,
+        master: false,
+    };
+    assert!(matches!(handle(&mut state, set).0, Response::Ok(_)));
+    assert!(matches!(
+        handle(&mut state, Request::Save { name: None }).0,
+        Response::Ok(_)
+    ));
+    let load = Request::Load {
+        preset: "0".to_string(),
+        track: None,
+        bus: None,
+        master: false,
+    };
+    assert!(matches!(handle(&mut state, load).0, Response::Ok(_)));
+    let get = Request::Get {
+        param: Some("gain.level".to_string()),
+        track: None,
+        bus: None,
+        master: false,
+    };
+    let (Response::Ok(reply), _) = handle(&mut state, get) else {
+        panic!("get failed");
+    };
+    assert_eq!(reply["params"][0]["value"], -4.3, "{reply}");
+    let file = active_file(&state);
+    assert_eq!(
+        apply(&mut state, &[file]),
+        [Action::Reindex, Action::Nothing]
+    );
+}
+
+#[test]
 fn outside_edit_after_save_reloads() {
     let (mut state, _audio) = state("outside-after-save");
     assert!(matches!(
