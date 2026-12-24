@@ -434,12 +434,16 @@ impl ToneStack {
 }
 
 fn pot_gain(model: &AmpModel, gain: f32) -> f32 {
-    db_to_linear(POT_RANGE_DB * (gain / 100.0 - 1.0) - model.pot_loss_db)
+    db_to_linear(pot_position_db(gain) - model.pot_loss_db)
 }
 
 /// The `gain` pot's own gain, without the model's loss.
 fn pot_position_gain(gain: f32) -> f32 {
-    db_to_linear(POT_RANGE_DB * (gain / 100.0 - 1.0))
+    db_to_linear(pot_position_db(gain))
+}
+
+fn pot_position_db(gain: f32) -> f32 {
+    POT_RANGE_DB * (gain / 100.0 - 1.0)
 }
 
 /// The treble bypass across the `gain` pot: full at 0, gone at 100.
@@ -451,12 +455,16 @@ fn bright_boost(model: &AmpModel, gain: f32) -> f32 {
 }
 
 fn master_gain(model: &AmpModel, master: f32) -> f32 {
-    db_to_linear(MASTER_MIN_DB + MASTER_RANGE_DB * master / 100.0 - model.power.headroom_db)
+    db_to_linear(master_position_db(master) - model.power.headroom_db)
 }
 
 /// The `master` pot's own gain, without the model's headroom.
 fn master_position_gain(master: f32) -> f32 {
-    db_to_linear(MASTER_MIN_DB + MASTER_RANGE_DB * master / 100.0)
+    db_to_linear(master_position_db(master))
+}
+
+fn master_position_db(master: f32) -> f32 {
+    MASTER_MIN_DB + MASTER_RANGE_DB * master / 100.0
 }
 
 /// The Amp model's output trim at the `gain` and `master` the drive has reached: its Smoothers take the
