@@ -1,4 +1,5 @@
 use xguitare_core::Preset;
+use xguitare_dsp::amp_model::MODELS;
 
 const README: &str = include_str!("../../../README.md");
 const CRUNCH: &str = include_str!("../bank/02-crunch.toml");
@@ -43,4 +44,18 @@ fn readme_get_amp_level_equals_the_lead_preset() {
         .expect("Lead holds an amp");
     let level = amp.params.iter().find(|(name, _)| name == "level");
     assert_eq!(level.map(|&(_, value)| value), Some(readme_get_amp_level()));
+}
+
+#[test]
+fn readme_amp_trim_column_equals_the_model_tables() {
+    for (number, model) in MODELS.iter().enumerate() {
+        let row = format!("| `{}` ({number}) |", model.name);
+        let trim = README
+            .lines()
+            .find(|line| line.starts_with(&row))
+            .and_then(|line| line.split('|').nth(3))
+            .expect("the Amp model table has a row for each model");
+        let at_default = format!("{:.1} dB", model.trim_db_at(50.0, 50.0)).replace('-', "−");
+        assert_eq!(trim.trim(), at_default, "{}", model.name);
+    }
 }
