@@ -29,8 +29,12 @@ An impulse response audio file that the cabinet Module convolves the signal with
 _Avoid_: cab sim, speaker model, IR file
 
 **Amp model**:
-One entry of the `amp` Module's table: the circuit facts of one amplifier family (gain stages, tone stack, power amp), chosen by the `model` Parameter.
+One entry of the `amp` Module's table: the circuit facts of one amplifier family (gain stages, tone stack, power amp) and its measured output trim table, chosen by the `model` Parameter.
 _Avoid_: amp sim, profile, capture, voice
+
+**Output trim**:
+The level correction in dB at the `amp` Module's output, read from the Amp model's table by `gain` and `master`, that matches its loudness to `tweed`'s; unrelated to trimming an Item, which moves its edges.
+_Avoid_: makeup gain, level match
 
 **IR directory**:
 The directory a Preset's Cabinet IR names are looked up in; the Bank directory unless the config names another.

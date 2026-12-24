@@ -4,7 +4,7 @@ pub const MAX_STAGES: usize = 4;
 const TRIM_POINTS: usize = 9;
 const TRIM_STEP: f32 = 100.0 / (TRIM_POINTS - 1) as f32;
 
-/// The circuit facts of one amplifier family, one entry of [`MODELS`]. Frequencies in Hz, levels in dB.
+/// The circuit facts and measured output trim of one amplifier family, one entry of [`MODELS`]. Frequencies in Hz, levels in dB.
 #[derive(Debug)]
 pub struct AmpModel {
     pub name: &'static str,
