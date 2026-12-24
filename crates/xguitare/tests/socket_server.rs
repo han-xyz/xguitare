@@ -390,6 +390,16 @@ fn a_full_take_peaks_reply_crosses_the_socket() {
     }
 }
 
+fn mkfifo(path: &Path) {
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(path)
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+
 /// Song on `server`, whose one Item's active Take is a FIFO, so a read of it waits until the test writes; returns the FIFO's path.
 fn song_with_fifo_take(server: &Server) -> PathBuf {
     let dir = server.path.parent().unwrap();
@@ -403,13 +413,7 @@ fn song_with_fifo_take(server: &Server) -> PathBuf {
     assert!(request(&opener, r#"{"cmd":"project_close"}"#).starts_with(r#"{"ok":true"#));
     let folder = dir.join("projects/song");
     let fifo = folder.join("takes/a.wav");
-    assert!(
-        std::process::Command::new("mkfifo")
-            .arg(&fifo)
-            .status()
-            .unwrap()
-            .success()
-    );
+    mkfifo(&fifo);
     let mut project = Project::load(&folder).unwrap().0;
     project.tracks[0].items = vec![Item {
         id: 1,
@@ -523,7 +527,6 @@ fn a_second_project_open_waits_for_the_first_read() {
     );
 }
 
-/// Asks for Song on `opener`, whose read then blocks on `fifo`.
 fn open_blocked_song(opener: &UnixStream) {
     let mut writer = opener;
     writer
@@ -531,34 +534,48 @@ fn open_blocked_song(opener: &UnixStream) {
         .unwrap();
 }
 
+/// The write end of `fifo`, once a read has opened it.
+fn writer_of(fifo: &Path) -> fs::File {
+    let path = fifo.to_path_buf();
+    let (opened, writer) = std::sync::mpsc::channel();
+    // A FIFO open has no timeout of its own, so it waits on a thread that a failed test leaves behind.
+    std::thread::spawn(move || opened.send(fs::OpenOptions::new().write(true).open(path)));
+    writer
+        .recv_timeout(Duration::from_secs(5))
+        .expect("no read opened the FIFO")
+        .unwrap()
+}
+
 /// Makes the read now blocked on `take` stale by opening and closing the Project `other`, then lets it finish.
 fn finish_stale_read(watcher: &UnixStream, mut take: fs::File, fifo: &Path, other: &str) {
     let new = format!(r#"{{"cmd":"project_new","name":"{other}"}}"#);
     assert!(request(watcher, &new).starts_with(r#"{"ok":true"#));
     assert!(request(watcher, r#"{"cmd":"project_close"}"#).starts_with(r#"{"ok":true"#));
+    // The next read can start before the old writer is gone, so it gets a FIFO of its own.
+    let next = fifo.with_extension("next");
+    mkfifo(&next);
+    fs::rename(&next, fifo).unwrap();
     take.write_all(&wav_bytes(&[0.5; 4])).unwrap();
-    drop(take);
-    // Until the finished read closes the FIFO, a new writer would reach it rather than the next read.
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while open_fds(fifo) > 0 {
-        assert!(Instant::now() < deadline, "the read did not finish");
-        std::thread::sleep(Duration::from_millis(10));
-    }
 }
 
-fn writer_of(fifo: &Path) -> fs::File {
-    fs::OpenOptions::new().write(true).open(fifo).unwrap()
+/// A Server holding Song, the Take FIFO, and the connections that open Song and watch.
+fn stale_read_setup(test: &str) -> (Server, PathBuf, UnixStream, UnixStream) {
+    let server = server(test);
+    let fifo = song_with_fifo_take(&server);
+    let connect = || {
+        let stream = UnixStream::connect(&server.path).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        stream
+    };
+    let (opener, watcher) = (connect(), connect());
+    (server, fifo, opener, watcher)
 }
 
 #[test]
 fn status_is_answered_while_a_stale_project_is_read_again() {
-    let server = server("reread-outside-lock");
-    let fifo = song_with_fifo_take(&server);
-    let opener = UnixStream::connect(&server.path).unwrap();
-    let watcher = UnixStream::connect(&server.path).unwrap();
-    watcher
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .unwrap();
+    let (server, fifo, opener, watcher) = stale_read_setup("reread-outside-lock");
     open_blocked_song(&opener);
     finish_stale_read(&watcher, writer_of(&fifo), &fifo, "Other");
     let mut take = writer_of(&fifo);
@@ -569,17 +586,21 @@ fn status_is_answered_while_a_stale_project_is_read_again() {
 }
 
 #[test]
+fn a_stale_project_open_opens_the_project_after_reading_it_again() {
+    let (_server, fifo, opener, watcher) = stale_read_setup("reread-opens");
+    open_blocked_song(&opener);
+    finish_stale_read(&watcher, writer_of(&fifo), &fifo, "Other");
+    writer_of(&fifo).write_all(&wav_bytes(&[0.5; 4])).unwrap();
+    let mut reply = String::new();
+    BufReader::new(&opener).read_line(&mut reply).unwrap();
+    assert!(reply.starts_with(r#"{"ok":true"#), "{reply}");
+    let status: Value = request(&watcher, r#"{"cmd":"status"}"#).parse().unwrap();
+    assert_eq!(status["project"], "Song");
+}
+
+#[test]
 fn a_project_open_whose_read_is_stale_four_times_is_refused() {
-    let server = server("reread-bound");
-    let fifo = song_with_fifo_take(&server);
-    let opener = UnixStream::connect(&server.path).unwrap();
-    opener
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .unwrap();
-    let watcher = UnixStream::connect(&server.path).unwrap();
-    watcher
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .unwrap();
+    let (_server, fifo, opener, watcher) = stale_read_setup("reread-bound");
     open_blocked_song(&opener);
     for read in 0..4 {
         finish_stale_read(&watcher, writer_of(&fifo), &fifo, &format!("Other {read}"));
